@@ -1,0 +1,100 @@
+services:
+  postgres-legacy:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-logistics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logistics}
+      POSTGRES_DB: ${POSTGRES_LEGACY_DB:-legacy}
+    ports:
+      - "${POSTGRES_LEGACY_PORT:-5432}:5432"
+    volumes:
+      - postgres_legacy_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-go:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-logistics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-logistics}
+      POSTGRES_DB: ${POSTGRES_GO_DB:-ingest}
+    ports:
+      - "${POSTGRES_GO_PORT:-5433}:5432"
+    volumes:
+      - postgres_go_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  legacy:
+    profiles: [apps]
+    build: ./legacy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-logistics}:${POSTGRES_PASSWORD:-logistics}@postgres-legacy:5432/${POSTGRES_LEGACY_DB:-legacy}?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PORT: ${LEGACY_PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres-legacy:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "${LEGACY_PORT:-8080}"
+
+  ingest-go:
+    profiles: [apps]
+    build: ./ingest-go
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-logistics}:${POSTGRES_PASSWORD:-logistics}@postgres-go:5432/${POSTGRES_GO_DB:-ingest}?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      PORT: ${INGEST_GO_PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres-go:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "${INGEST_GO_PORT:-8080}"
+
+  shadow-proxy:
+    profiles: [apps]
+    build: ./shadow-proxy
+    env_file:
+      - .env
+    ports:
+      - "${SHADOW_PROXY_PORT:-8080}:${SHADOW_PROXY_PORT:-8080}"
+    environment:
+      LEGACY_URL: ${LEGACY_URL:-http://legacy:8080}
+      GO_URL: ${GO_URL:-http://ingest-go:8080}
+      SHADOW_RATE: ${SHADOW_RATE:-1.0}
+      PORT: ${SHADOW_PROXY_PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      - legacy
+      - ingest-go
+
+volumes:
+  postgres_legacy_data:
+  postgres_go_data:
