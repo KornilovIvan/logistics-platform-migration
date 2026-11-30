@@ -15,7 +15,7 @@ LOAD_C ?= 50
 help:
 	@echo "make env       — create .env from .env.example"
 	@echo "make up        — start Postgres and Redis"
-	@echo "make up-apps   — start infra + legacy, ingest-go, shadow-proxy"
+	@echo "make up-apps   — start infra + legacy API, Celery worker, ingest-go, shadow-proxy"
 	@echo "make stop      — stop containers (keep volumes)"
 	@echo "make down      — stop and remove containers"
 	@echo "make logs      — follow compose logs"

@@ -62,10 +62,6 @@ def _parse_id(value: str) -> int | None:
     return parsed if parsed > 0 else None
 
 
-def _event_from_validated(body: dict, batch_id: int) -> Event:
-    return Event(batch_id=batch_id, **body)
-
-
 def _serialize_event(event: Event) -> dict:
     return {
         "id": event.id,
@@ -129,14 +125,17 @@ def create_batch():
     try:
         carrier_id = validate_carrier_id(body.get("carrier_id"))
         events_body = validate_events(body.get("events"))
+        events_payload = [
+            {**item, "ts": format_timestamptz(item["ts"])}
+            for item in events_body
+        ]
         with get_session() as session:
             batch = create_pending_batch(
                 session,
                 carrier_id=carrier_id,
-                event_count=len(events_body),
+                event_count=len(events_payload),
+                events_payload=events_payload,
             )
-            for item in events_body:
-                session.add(_event_from_validated(item, batch.id))
             session.flush()
             batch_id = batch.id
             status = batch.status

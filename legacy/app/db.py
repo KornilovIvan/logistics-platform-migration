@@ -2,7 +2,7 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -17,7 +17,9 @@ def database_url() -> str:
     if not url:
         raise RuntimeError("Set DATABASE_URL or DATABASE_URL_LEGACY")
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://") :]
+        url = "postgresql+psycopg2://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://") :]
     return url
 
 
@@ -60,3 +62,14 @@ def get_session() -> Generator[Session, None, None]:
 
 def init_db() -> None:
     Base.metadata.create_all(bind=get_engine())
+    # create_all does not add columns to existing tables; keep older volumes usable.
+    with get_engine().begin() as conn:
+        conn.execute(
+            text("ALTER TABLE batches ADD COLUMN IF NOT EXISTS events_payload jsonb")
+        )
+        conn.execute(
+            text(
+                "COMMENT ON COLUMN batches.events_payload IS "
+                "'Validated events awaiting insertion by app.tasks.process_batch'"
+            )
+        )

@@ -4,7 +4,8 @@ CREATE TABLE batches (
     received_at timestamptz NOT NULL DEFAULT now(),
     status text NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'processing', 'done', 'failed')),
-    event_count integer NOT NULL DEFAULT 0
+    event_count integer NOT NULL DEFAULT 0,
+    events_payload jsonb
 );
 
 CREATE TABLE events (

@@ -50,6 +50,11 @@ class Batch(Base):
         index=True,
     )
     event_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    events_payload: Mapped[list[dict] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Validated events awaiting insertion by app.tasks.process_batch",
+    )
 
     events: Mapped[list["Event"]] = relationship(
         back_populates="batch",

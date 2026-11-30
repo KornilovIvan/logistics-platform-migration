@@ -3,6 +3,7 @@ set -eu
 
 PORT="${PORT:-8080}"
 WEB_CONCURRENCY="${WEB_CONCURRENCY:-2}"
+CELERY_CONCURRENCY="${CELERY_CONCURRENCY:-2}"
 DB_WAIT_TIMEOUT="${DB_WAIT_TIMEOUT:-60}"
 REDIS_WAIT_TIMEOUT="${REDIS_WAIT_TIMEOUT:-60}"
 
@@ -15,7 +16,9 @@ url = os.environ.get("DATABASE_URL") or os.environ.get("DATABASE_URL_LEGACY")
 if not url:
     sys.exit("DATABASE_URL or DATABASE_URL_LEGACY is not set")
 if url.startswith("postgres://"):
-    url = "postgresql://" + url[len("postgres://"):]
+    url = "postgresql+psycopg2://" + url[len("postgres://"):]
+elif url.startswith("postgresql://"):
+    url = "postgresql+psycopg2://" + url[len("postgresql://"):]
 
 timeout = int(os.environ.get("DB_WAIT_TIMEOUT", "60"))
 engine = create_engine(url, pool_pre_ping=True)
@@ -92,7 +95,9 @@ case "${role}" in
     exec gunicorn --bind "0.0.0.0:${PORT}" --workers "${WEB_CONCURRENCY}" app.wsgi:app
     ;;
   worker)
-    exec celery -A app.tasks.celery worker -l "${LOG_LEVEL:-info}" "$@"
+    exec celery -A app.tasks.celery worker \
+      -l "${LOG_LEVEL:-info}" \
+      --concurrency="${CELERY_CONCURRENCY}" "$@"
     ;;
   init)
     echo "initialization complete"

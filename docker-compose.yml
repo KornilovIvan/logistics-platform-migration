@@ -44,12 +44,15 @@ services:
 
   legacy:
     profiles: [apps]
+    image: logistics-legacy:local
     build: ./legacy
     env_file:
       - .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-logistics}:${POSTGRES_PASSWORD:-logistics}@postgres-legacy:5432/${POSTGRES_LEGACY_DB:-legacy}?sslmode=disable
       REDIS_URL: redis://redis:6379
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
       PORT: ${LEGACY_PORT:-8080}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
@@ -59,6 +62,29 @@ services:
         condition: service_healthy
     expose:
       - "${LEGACY_PORT:-8080}"
+
+  legacy-worker:
+    profiles: [apps]
+    image: logistics-legacy:local
+    build: ./legacy
+    command: ["worker"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-logistics}:${POSTGRES_PASSWORD:-logistics}@postgres-legacy:5432/${POSTGRES_LEGACY_DB:-legacy}?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-2}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Schema is created by the API service; avoid racing create_all on startup.
+      SKIP_INIT: "1"
+    depends_on:
+      postgres-legacy:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
   ingest-go:
     profiles: [apps]

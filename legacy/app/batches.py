@@ -20,11 +20,13 @@ def create_pending_batch(
     *,
     carrier_id: str,
     event_count: int = 0,
+    events_payload: list[dict] | None = None,
 ) -> Batch:
     batch = Batch(
         carrier_id=carrier_id,
         status=BatchStatus.PENDING,
         event_count=event_count,
+        events_payload=events_payload,
     )
     session.add(batch)
     session.flush()
